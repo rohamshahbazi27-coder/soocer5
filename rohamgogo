@@ -1,0 +1,239 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FOOTBALL MASTER AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08121b;color:white;font-family:Vazirmatn,Tahoma,sans-serif}
+header{background:#101f2d;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #284353}
+.logo{font-size:21px;font-weight:900;color:#59edb1}
+.logo small{display:block;color:#9eb4c2;font-size:10px}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:#1d3443;padding:8px 13px;border-radius:10px;font-size:12px}
+main{max-width:1050px;margin:auto;padding:17px}
+.panel{background:#122432;border:1px solid #294553;border-radius:17px;padding:15px;margin-bottom:15px}
+h2{font-size:16px;margin:0 0 12px}
+.arena{position:relative;border-radius:15px;overflow:hidden;background:#152b35}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.hud{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;background:#1a3040}
+.score{font-size:21px;font-weight:900;color:#65f0b4}
+button{border:0;border-radius:11px;padding:11px 16px;font-family:inherit;font-weight:800;cursor:pointer;background:#54e7a9;color:#09251a}
+button.secondary{background:#2b4556;color:white}
+button.shoot{background:#ffc65b;color:#362200}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.pad{display:grid;grid-template-columns:repeat(3,43px);grid-template-rows:repeat(2,43px);gap:4px}
+.pad button{padding:0;font-size:19px;background:#28495a;color:white;touch-action:none}
+.pad .empty{visibility:hidden}
+.action{display:flex;gap:8px;flex-wrap:wrap}
+.note{font-size:12px;color:#a8bdca;line-height:2}
+@media(min-width:700px){.controls{justify-content:center;gap:50px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">⚽ FOOTBALL MASTER AI<small>قهرمان زمین باش!</small></div>
+ <div class="stats">
+  <div class="stat">🏆 مسابقه: دوستانه</div>
+  <div class="stat">⏱ زمان: <b id="time">90</b></div>
+ </div>
+</header>
+<main>
+ <section class="panel">
+  <div class="hud">
+   <div><b>🔵 BLUE FC</b></div>
+   <div class="score"><span id="us">0</span> - <span id="them">0</span></div>
+   <div><b>🔴 RED FC</b></div>
+  </div>
+  <div class="arena">
+   <canvas id="game" width="900" height="560"></canvas>
+  </div>
+  <div class="controls">
+   <div class="pad">
+    <span class="empty"></span><button data-key="up">▲</button><span class="empty"></span>
+    <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+   </div>
+   <div class="action">
+    <button class="shoot" id="shoot">⚽ شوت</button>
+    <button class="secondary" id="pass">پاس</button>
+    <button id="restart">شروع دوباره</button>
+   </div>
+  </div>
+  <p class="note">لپ‌تاپ: با کلیدهای جهت‌دار یا WASD حرکت کن و با Space شوت بزن. گوشی: از دکمه‌های حرکت و شوت استفاده کن.</p>
+  <div class="note" id="status">برای شروع مسابقه، دکمه شروع دوباره را بزن!</div>
+ </section>
+ <section class="panel">
+  <h2>📋 اطلاعات مسابقه</h2>
+  <div class="note">تیم تو: BLUE FC | حریف: RED FC</div>
+  <div class="note">هدف: توپ را وارد دروازه قرمز کن و از دروازه خودت محافظت کن!</div>
+ </section>
+</main>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const W=900,H=560;
+let keys={},playing=false,seconds=90,goals=0,enemyGoals=0,last=0;
+let player={x:270,y:280,r:19,vx:0,vy:0};
+let enemy={x:630,y:280,r:20};
+let keeper={x:820,y:280,r:23};
+let ball={x:450,y:280,vx:0,vy:0,r:10};
+let goalFlash=0;
+function reset(){
+ seconds=90;goals=0;enemyGoals=0;playing=true;
+ player={x:270,y:280,r:19,vx:0,vy:0};
+ enemy={x:630,y:280,r:20};
+ keeper={x:820,y:280,r:23};
+ ball={x:450,y:280,vx:0,vy:0,r:10};
+ document.getElementById('us').textContent=0;
+ document.getElementById('them').textContent=0;
+ document.getElementById('time').textContent=90;
+ document.getElementById('status').textContent='مسابقه شروع شد! گل بزن!';
+ last=performance.now();
+}
+function drawField(){
+ let g=ctx.createLinearGradient(0,0,0,H);
+ g.addColorStop(0,'#1d6b49');g.addColorStop(1,'#10452f');
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ for(let i=0;i<9;i++){
+  ctx.fillStyle=i%2?'rgba(255,255,255,.025)':'rgba(0,0,0,.045)';
+  ctx.fillRect(i*100,0,100,H);
+ }
+ ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=3;
+ ctx.strokeRect(35,35,W-70,H-70);
+ ctx.beginPath();ctx.moveTo(450,35);ctx.lineTo(450,525);ctx.stroke();
+ ctx.beginPath();ctx.arc(450,280,75,0,Math.PI*2);ctx.stroke();
+ ctx.strokeRect(35,170,115,220);ctx.strokeRect(750,170,115,220);
+ ctx.strokeRect(35,220,48,120);ctx.strokeRect(817,220,48,120);
+ ctx.fillStyle='#e6f4ff';ctx.font='bold 14px Vazirmatn';ctx.textAlign='center';
+ ctx.fillText('BLUE FC',90,20);ctx.fillText('RED FC',810,20);
+ // stadium lights
+ for(let x=80;x<900;x+=180){
+  ctx.fillStyle='rgba(255,255,220,.12)';
+  ctx.beginPath();ctx.arc(x,42,38,0,Math.PI*2);ctx.fill();
+ }
+}
+function drawPerson(p,color,label){
+ ctx.save();
+ ctx.shadowColor='rgba(0,0,0,.4)';ctx.shadowBlur=9;
+ ctx.fillStyle='rgba(0,0,0,.3)';
+ ctx.beginPath();ctx.ellipse(p.x,p.y+17,19,7,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+ ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+ ctx.fillStyle='#fff';ctx.font='bold 12px Vazirmatn';ctx.textAlign='center';
+ ctx.fillText(label,p.x,p.y+4);
+ ctx.restore();
+}
+function drawBall(){
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.stroke();
+ ctx.fillStyle='#222';ctx.beginPath();ctx.arc(ball.x,ball.y,4,0,Math.PI*2);ctx.fill();
+}
+function move(){
+ if(!playing)return;
+ let dx=0,dy=0;
+ if(keys.left||keys.a)dx--;
+ if(keys.right||keys.d)dx++;
+ if(keys.up||keys.w)dy--;
+ if(keys.down||keys.s)dy++;
+ const length=Math.hypot(dx,dy)||1;
+ player.x+=dx/length*3.4;player.y+=dy/length*3.4;
+ player.x=Math.max(55,Math.min(845,player.x));
+ player.y=Math.max(55,Math.min(505,player.y));
+ // opponent AI
+ let ex=ball.x-enemy.x,ey=ball.y-enemy.y;
+ let el=Math.hypot(ex,ey)||1;
+ enemy.x+=ex/el*1.6;enemy.y+=ey/el*1.6;
+ enemy.x=Math.max(55,Math.min(845,enemy.x));
+ enemy.y=Math.max(55,Math.min(505,enemy.y));
+ // goalkeeper follows ball
+ keeper.y+=(ball.y-keeper.y)*.035;
+ keeper.y=Math.max(240,Math.min(320,keeper.y));
+ // player-ball collision
+ let d=Math.hypot(player.x-ball.x,player.y-ball.y);
+ if(d<player.r+ball.r+3){
+  let a=Math.atan2(ball.y-player.y,ball.x-player.x);
+  ball.vx+=Math.cos(a)*.5;ball.vy+=Math.sin(a)*.5;
+ }
+ // enemy collision and kick
+ let de=Math.hypot(enemy.x-ball.x,enemy.y-ball.y);
+ if(de<enemy.r+ball.r){
+  ball.vx-=1.5;ball.vy+=(enemy.y-ball.y)*.04;
+ }
+ ball.x+=ball.vx;ball.y+=ball.vy;
+ ball.vx*=.985;ball.vy*=.985;
+ if(ball.y<48||ball.y>512)ball.vy*=-.8;
+ if(ball.x<48){
+  if(ball.y>220&&ball.y<340){enemyGoals++;resetAfterGoal('حریف گل زد!');}
+  else ball.vx=Math.abs(ball.vx);
+ }
+ if(ball.x>852){
+  if(ball.y>220&&ball.y<340){goals++;resetAfterGoal('گللللل! عالی بود! ⚽');}
+  else ball.vx=-Math.abs(ball.vx);
+ }
+ if(Math.hypot(keeper.x-ball.x,keeper.y-ball.y)<keeper.r+ball.r){
+  ball.vx=-Math.abs(ball.vx)*1.2;
+  ball.vy+=(ball.y-keeper.y)*.15;
+ }
+}
+function resetAfterGoal(message){
+ document.getElementById('us').textContent=goals;
+ document.getElementById('them').textContent=enemyGoals;
+ document.getElementById('status').textContent=message;
+ ball={x:450,y:280,vx:0,vy:0,r:10};
+ player.x=270;player.y=280;enemy.x=630;enemy.y=280;
+}
+function shoot(){
+ if(!playing)return;
+ let d=Math.hypot(ball.x-player.x,ball.y-player.y);
+ if(d<95){
+  let a=Math.atan2(280-ball.y,850-ball.x);
+  ball.vx=Math.cos(a)*12;ball.vy=Math.sin(a)*12;
+  document.getElementById('status').textContent='شوووووت! ⚽';
+ }else document.getElementById('status').textContent='باید به توپ نزدیک‌تر شوی!';
+}
+function pass(){
+ if(!playing)return;
+ let d=Math.hypot(ball.x-player.x,ball.y-player.y);
+ if(d<100){
+  ball.vx=7;ball.vy=(280-ball.y)*.025;
+  document.getElementById('status').textContent='پاس رو به جلو!';
+ }else document.getElementById('status').textContent='به توپ نزدیک شو تا پاس بدهی.';
+}
+function frame(t){
+ if(playing){
+  if(t-last>1000){
+   seconds--;last=t;document.getElementById('time').textContent=seconds;
+   if(seconds<=0){playing=false;document.getElementById('status').textContent='⏱ پایان مسابقه! نتیجه: '+goals+' - '+enemyGoals;}
+  }
+  move();
+ }
+ drawField();drawPerson(player,'#1479ef','10');drawPerson(enemy,'#e13f4d','9');drawPerson(keeper,'#f4b83e','1');drawBall();
+ requestAnimationFrame(frame);
+}
+document.addEventListener('keydown',e=>{
+ let k=e.key.toLowerCase();
+ if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+ if(k==='arrowup')keys.up=true;if(k==='arrowdown')keys.down=true;
+ if(k==='arrowleft')keys.left=true;if(k==='arrowright')keys.right=true;
+ keys[k]=true;
+ if(k===' ')shoot();
+});
+document.addEventListener('keyup',e=>{
+ let k=e.key.toLowerCase();keys[k]=false;
+ if(k==='arrowup')keys.up=false;if(k==='arrowdown')keys.down=false;
+ if(k==='arrowleft')keys.left=false;if(k==='arrowright')keys.right=false;
+});
+document.querySelectorAll('[data-key]').forEach(b=>{
+ const k=b.dataset.key;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});
+ ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));
+});
+document.getElementById('shoot').onclick=shoot;
+document.getElementById('pass').onclick=pass;
+document.getElementById('restart').onclick=reset;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
